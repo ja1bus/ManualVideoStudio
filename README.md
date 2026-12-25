@@ -24,7 +24,7 @@ ManualVideoStudio は、パソコンの操作を録画し、いらない部分�
 ## 対応 OS と実行環境
 
 - Windows 11（64 ビット、x64）
-- **FFmpeg（ffmpeg.exe と ffprobe.exe）を別途用意する必要があります。** FFmpeg はアプリにもこのリポジトリにも含まれていません。字幕の焼き込みに libass（`subtitles` フィルター）、録画に `gdigrab`（マイクは `dshow`）が必要なため、full build など字幕機能入りのものを選んでください（確認済み: 9.0.1、gyan.dev の full build）。PATH が通っていれば自動で見つけます。見つからない場合は［ツール］→［設定］→［FFmpeg］で場所を指定します。
+- **FFmpeg（ffmpeg.exe と ffprobe.exe）を別途用意する必要があります。** FFmpeg はアプリにもこのリポジトリにも含まれていません。字幕の焼き込みに libass（`subtitles` フィルター）、録画に `gdigrab`（マイクは `dshow`）が必要なため、full build など字幕機能入りのものを選んでください。バージョン 9 以降の、できるだけ新しいものをおすすめします（確認済み: 9.0・9.0.2・9.1、gyan.dev の full build）。古いバージョンでは、7.1 でクロスフェードを入れた書き出し、8.1 で音声付きの連結済み動画への追加録画に失敗することがあります。PATH が通っていれば自動で見つけます。見つからない場合は［ツール］→［設定］→［FFmpeg］で場所を指定します。
 - Microsoft Store 版は .NET を内包しているため、.NET の追加のインストールは不要です。
 - このリポジトリのソースからビルドして実行する場合は、[.NET 10 Desktop Runtime（x64）](https://dotnet.microsoft.com/download/dotnet/10.0) が必要です。
 
@@ -46,7 +46,7 @@ ManualVideoStudio は、パソコンの操作を録画し、いらない部分�
 詳しくは取扱説明書をご覧ください。アプリの［ヘルプ］（F1）からは Web 版が開きます。［ヘルプ］の一番下の［バージョン情報…］に、版・MIT License・ライセンス全文があります。
 
 - 取扱説明書: https://www.ja1bus.com/manualvideostudio/manual/
-- 使い方の動画（YouTube・全 8 本。音声なし・日本語字幕）: https://www.ja1bus.com/manualvideostudio/videos/
+- 使い方の動画（YouTube・全 11 本。音声なし・日本語字幕）: https://www.ja1bus.com/manualvideostudio/videos/
 
 ## ビルド方法
 

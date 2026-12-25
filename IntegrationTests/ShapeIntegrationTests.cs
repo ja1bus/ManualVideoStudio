@@ -104,6 +104,105 @@ public sealed class ShapeIntegrationTests(MediaFixture fx) : IClassFixture<Media
         Assert.False(BlocksAreFlat(await FrameAsync(output, 2.5), 96, 96, 160, 64), "表示時間の後もモザイクが残っている");
     }
 
+    /// <summary>1 コマを yuv420p の生データで取り出す（RGB への変換で色差がぼけないように）。</summary>
+    private async Task<byte[]> Yuv420FrameAsync(string video, double time)
+    {
+        var raw = Path.Combine(fx.Dir, $"yuv-{Guid.NewGuid():N}");
+        var r = await fx.Runner.RunAsync(new ProcessRequest(Ffmpeg, ["-hide_banner", "-nostdin", "-v", "error", "-y",
+            "-ss", time.ToString(System.Globalization.CultureInfo.InvariantCulture), "-i", video, "-frames:v", "1", "-pix_fmt", "yuv420p", "-f", "rawvideo", raw]));
+        Assert.True(r.Succeeded, r.ErrorTail());
+        return File.ReadAllBytes(raw);
+    }
+
+    /// <summary>
+    /// 範囲（左上は偶数）のマスごとに、輝度・色差の各面が 1 つの値だけか（許容差 0）。マスの境目が色差 1 画素の途中に来る所は、その画素だけ除く。
+    /// </summary>
+    private static string? FindUnevenCell(byte[] yuv, int w, int h, int x0, int y0, int rw, int rh, int block)
+    {
+        int cw = (w + 1) / 2, ch = (h + 1) / 2;
+        Assert.Equal(w * h + 2 * cw * ch, yuv.Length);
+        foreach (var (name, offset, stride, k) in new[] { ("Y", 0, w, 1), ("U", w * h, cw, 2), ("V", w * h + cw * ch, cw, 2) })
+        {
+            var seen = new Dictionary<(int, int), byte>();
+            for (int y = 0; y * k < rh; y++)
+                for (int x = 0; x * k < rw; x++)
+                {
+                    int cx = x * k / block, cy = y * k / block;
+                    if ((x * k + k - 1) / block != cx || (y * k + k - 1) / block != cy) continue;
+                    var v = yuv[offset + (y0 / k + y) * stride + x0 / k + x];
+                    if (!seen.TryAdd((cx, cy), v) && seen[(cx, cy)] != v) return $"{name} マス({cx},{cy}) 画素({x},{y}): {seen[(cx, cy)]} と {v}";
+                }
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// モザイクのマスは輝度・色差とも完全に 1 色で、境目がそろう（v1.22.2。FFmpeg 9.1 で色だけ半マスずれた）。
+    /// 奇数の位置・大きさ・マス、画面の端、複数、カットと字幕の併用を、可逆（CRF 0）で書き出して許容差なしで調べる。範囲外の画素は元の映像と同じ。
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MosaicCellsAreUniformInLumaAndChroma(bool cutAndSubtitles)
+    {
+        var layers = new VideoShapeLayers([],
+        [
+            new ShapeMosaic(0, 2, 96, 96, 160, 64, 16),
+            new ShapeMosaic(0, 2, 301, 97, 99, 63, 19),
+            new ShapeMosaic(0, 2, 0, 0, 55, 53, 21),
+            new ShapeMosaic(0, 2, 601, 201, 39, 45, 17),
+        ]);
+        var output = Path.Combine(fx.Dir, $"モザイク {cutAndSubtitles}.mp4");
+        await new VideoExportService(fx.Runner).ExportAsync(new VideoExportRequest(Ffmpeg, fx.Capabilities.MajorVersion, fx.VideoPath, fx.Metadata,
+            cutAndSubtitles ? [new CutSegment { Start = 3, End = 9, Action = SegmentAction.Remove }] : [], output,
+            new VideoEncodeOptions { Preset = "ultrafast", Crf = 0 },
+            cutAndSubtitles ? [new SubtitleSegment { Start = 0, End = 2, Text = "字幕" }] : null, new SubtitleStyle(), Shapes: layers), null, CancellationToken.None);
+
+        var frame = await Yuv420FrameAsync(output, 1);
+        (int X, int Y, int W, int H, int B)[] regions = [(96, 96, 160, 64, 16), (300, 96, 100, 64, 19), (0, 0, 56, 54, 21), (600, 200, 40, 46, 17)];
+        foreach (var r in regions)
+            Assert.Null(FindUnevenCell(frame, 640, 360, r.X, r.Y, r.W, r.H, r.B));
+
+        var source = await Yuv420FrameAsync(fx.VideoPath, 1);
+        for (int y = 0; y < 280; y++) // 字幕は下の方だけに出る
+            for (int x = 0; x < 640; x++)
+            {
+                if (regions.Any(r => x >= r.X && x < r.X + r.W && y >= r.Y && y < r.Y + r.H)) continue;
+                int c = (y / 2) * 320 + x / 2;
+                if (source[y * 640 + x] != frame[y * 640 + x] || source[640 * 360 + c] != frame[640 * 360 + c] || source[640 * 360 * 5 / 4 + c] != frame[640 * 360 * 5 / 4 + c])
+                    Assert.Fail($"範囲外の画素が変わった ({x},{y})");
+            }
+        var meta = await new MediaMetadataService(fx.Runner).ProbeAsync(fx.Location.Ffprobe.Path!, output);
+        Assert.Equal("yuv420p", meta.PixelFormat);
+    }
+
+    /// <summary>幅・高さが奇数の映像の GIF で、右下の端に接するモザイクが最後の 1px まで届く（v1.22.2）。</summary>
+    [Fact]
+    public async Task GifMosaicReachesOddFrameEdge()
+    {
+        // 端の列・行だけ明るい白、ほかは黒の 321x181。モザイクが届いていれば、端もマスの平均（暗い灰色）になる。
+        var input = Path.Combine(fx.Dir, "奇数.mkv");
+        var made = await fx.Runner.RunAsync(new ProcessRequest(Ffmpeg, ["-hide_banner", "-nostdin", "-y", "-f", "lavfi",
+            "-i", "color=c=black:s=640x360:r=10:d=1", "-vf", "format=yuv444p,crop=321:181:0:0:exact=1,drawbox=x=320:y=0:w=1:h=181:color=white:t=fill,drawbox=x=0:y=180:w=321:h=1:color=white:t=fill",
+            "-c:v", "libx264", "-qp", "0", "-pix_fmt", "yuv444p", input]));
+        Assert.True(made.Succeeded, made.ErrorTail());
+        var meta = await new MediaMetadataService(fx.Runner).ProbeAsync(fx.Location.Ffprobe.Path!, input);
+        Assert.Equal((321, 181), (meta.Width, meta.Height));
+        var output = Path.Combine(fx.Dir, "奇数.gif");
+        await new GifExportService(fx.Runner).ExportAsync(new GifExportRequest(Ffmpeg, fx.Capabilities.MajorVersion, input, meta,
+            [], [], new SubtitleStyle(), GifQuality.Standard, output, Shapes: new VideoShapeLayers([], [new ShapeMosaic(0, 1, 280, 140, 41, 41, 16)])), null, CancellationToken.None);
+        await StaThread.RunAsync(() =>
+        {
+            using var stream = File.OpenRead(output);
+            var bmp = new FormatConvertedBitmap(new GifBitmapDecoder(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad).Frames[0], PixelFormats.Bgra32, null, 0);
+            Assert.Equal((321, 181), (bmp.PixelWidth, bmp.PixelHeight));
+            byte Green(int x, int y) { var p = new byte[4]; bmp.CopyPixels(new Int32Rect(x, y, 1, 1), p, 4, 0); return p[1]; }
+            Assert.True(Green(320, 50) > 200, $"モザイクの外の端は白いまま {Green(320, 50)}");
+            Assert.True(Green(320, 150) < 120, $"右端にモザイクが届いていない {Green(320, 150)}");
+            Assert.True(Green(290, 180) < 120, $"下端にモザイクが届いていない {Green(290, 180)}");
+        });
+    }
+
     [Fact]
     public async Task Mp4WithCutUsesOutputTimeAndKeepsSubtitlesOnTop()
     {

@@ -376,6 +376,9 @@ public static partial class FFmpegArguments
     /// 図形がある場合は内部にラベル [shpN] を持つフィルタグラフの断片になるが、先頭・末尾は必ずフィルタなので、
     /// 従来の「[入力]断片[出力]」の形にそのまま埋め込める。frameWidth / frameHeight は図形を重ねる時点の映像の大きさ。
     /// モザイクは split した映像を切り出し → 縮小（平均）→ 最近傍で拡大してブロックにし、表示時間だけ元の位置へ重ねる。
+    /// 縮小と同時に色差を間引かない yuv444p にし、拡大と同時に yuv420p へ戻す（間引いたまま拡大すると、マスの数・大きさが奇数のとき色のマスがずれる）。
+    /// FFmpeg 9.1 からは scale が入力の色差位置（H.264 は left）に従うため、色差位置を中央（128）に固定して、どの版でも同じ結果にする（v1.22.2）。
+    /// crop の exact=1 は、幅・高さが奇数の映像（GIF）で右端・下端の 1px が切り落とされ、モザイクのない線が残るのを防ぐ。
     /// 画像は表示時間だけ重ねる（1 枚の画像は最後のコマを繰り返す）。時刻は出力動画の秒（字幕と同じ）。
     /// v1.21: 画像の後にクリックの輪（位置を時刻の式にした overlay。<see cref="ClicksPerOverlay"/> 件ごとに分け、輪の入力は split で分ける）、
     /// その後に拡大（zoompan。fps は映像のフレームレート）を足す。順は「pre → モザイク → 画像 → クリックの輪 → 拡大 → post」。
@@ -392,7 +395,10 @@ public static partial class FFmpegArguments
             int block = Math.Max(1, m.BlockSize);
             int cw = (r.W + block - 1) / block, ch = (r.H + block - 1) / block;
             sb.Append(CultureInfo.InvariantCulture,
-                $";[shp{n}]split[shp{n}a][shp{n}b];[shp{n}b]crop={r.W}:{r.H}:{r.X}:{r.Y},scale={cw}:{ch}:flags=area,scale={cw * block}:{ch * block}:flags=neighbor,crop={r.W}:{r.H}:0:0[shpm{n}]");
+                $";[shp{n}]split[shp{n}a][shp{n}b];[shp{n}b]crop={r.W}:{r.H}:{r.X}:{r.Y}:exact=1,"
+                + $"scale={cw}:{ch}:flags=area:in_h_chr_pos=128:in_v_chr_pos=128,format=yuv444p,"
+                + $"scale={cw * block}:{ch * block}:flags=neighbor:out_h_chr_pos=128:out_v_chr_pos=128,format=yuv420p,"
+                + $"crop={r.W}:{r.H}:0:0:exact=1[shpm{n}]");
             sb.Append(CultureInfo.InvariantCulture, $";[shp{n}a][shpm{n}]overlay={r.X}:{r.Y}:enable='{Between(m.Start, m.End)}'[shp{n + 1}]");
             n++;
         }

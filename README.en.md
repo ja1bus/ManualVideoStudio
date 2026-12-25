@@ -24,7 +24,7 @@ The app does not communicate over the internet. Recordings contain whatever is s
 ## Supported OS and runtime
 
 - Windows 11 (64-bit, x64)
-- **FFmpeg (ffmpeg.exe and ffprobe.exe) must be obtained separately.** FFmpeg is included neither in the app nor in this repository. Burning subtitles needs libass (the `subtitles` filter) and recording needs `gdigrab` (`dshow` for the microphone), so choose a build with these features, such as a full build (verified: 9.0.1, full build from gyan.dev). The app finds FFmpeg on the PATH automatically; otherwise, set its location in Tools → Settings → FFmpeg.
+- **FFmpeg (ffmpeg.exe and ffprobe.exe) must be obtained separately.** FFmpeg is included neither in the app nor in this repository. Burning subtitles needs libass (the `subtitles` filter) and recording needs `gdigrab` (`dshow` for the microphone), so choose a build with these features, such as a full build. Version 9 or later, as recent as possible, is recommended (verified: 9.0, 9.0.2 and 9.1, full builds from gyan.dev). With older versions, exporting with crossfades can fail on 7.1, and adding a recording to an already joined video with audio can fail on 8.1. The app finds FFmpeg on the PATH automatically; otherwise, set its location in Tools → Settings → FFmpeg.
 - The Microsoft Store version includes .NET, so .NET does not need to be installed.
 - To build and run from the source in this repository, the [.NET 10 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/10.0) is required.
 
@@ -46,7 +46,7 @@ This GitHub repository does not distribute executables (binaries).
 See the user guide (Japanese) for details. Help (F1) in the app opens the web version. Help > About (at the bottom) shows the version, the MIT License and its full text.
 
 - User guide: https://www.ja1bus.com/manualvideostudio/manual/
-- How-to videos (YouTube, 8 videos, no audio, Japanese subtitles): https://www.ja1bus.com/manualvideostudio/videos/
+- How-to videos (YouTube, 11 videos, no audio, Japanese subtitles): https://www.ja1bus.com/manualvideostudio/videos/
 
 ## Building
 

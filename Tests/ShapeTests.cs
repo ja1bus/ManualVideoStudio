@@ -370,10 +370,40 @@ public class ShapeFFmpegArgumentTests
         var filter = After(args, "-filter_complex");
         Assert.Contains("[vcat]crop=trunc(iw/2)*2:trunc(ih/2)*2:0:0[shp0];", filter);
         // モザイク: 偶数へそろえた範囲（300,200 から 98x42）を 24px のマスにする。
-        Assert.Contains("[shp0]split[shp0a][shp0b];[shp0b]crop=98:42:300:200,scale=5:2:flags=area,scale=120:48:flags=neighbor,crop=98:42:0:0[shpm0]", filter);
+        Assert.Contains("[shp0]split[shp0a][shp0b];[shp0b]crop=98:42:300:200:exact=1,scale=5:2:flags=area:in_h_chr_pos=128:in_v_chr_pos=128,format=yuv444p,"
+            + "scale=120:48:flags=neighbor:out_h_chr_pos=128:out_v_chr_pos=128,format=yuv420p,crop=98:42:0:0:exact=1[shpm0]", filter);
         Assert.Contains("[shp0a][shpm0]overlay=300:200:enable='gte(t,2)*lt(t,60)'[shp1]", filter);
         Assert.Contains("[shp1][1:v]overlay=100:50:enable='gte(t,1)*lt(t,3.5)'[shp2]", filter);
         Assert.EndsWith("[shp2]subtitles=filename=subtitles.ass[outv]", filter);
+    }
+
+    /// <summary>
+    /// モザイクの色差（v1.22.2）: 拡大は色差を間引かない形式から行い、色差位置を固定する。どれかが欠けると FFmpeg 9.1 で色のマスがずれる。
+    /// 複数でも 1 つずつ同じ形になり、重ねる前に yuv420p へ戻す。
+    /// </summary>
+    [Fact]
+    public void MosaicUpscalesWithoutChromaSubsamplingAndFixesChromaPosition()
+    {
+        var plan = new ShapeFilterPlan([], [new ShapeMosaic(0, 1, 11, 21, 55, 37, 19), new ShapeMosaic(1, 2, 200, 100, 64, 48, 16)]);
+        var chain = FFmpegArguments.ComposeVideoChain(null, plan, 640, 360, null)!;
+        Assert.Contains("[shp0b]crop=56:38:10:20:exact=1,scale=3:2:flags=area:in_h_chr_pos=128:in_v_chr_pos=128,format=yuv444p,"
+            + "scale=57:38:flags=neighbor:out_h_chr_pos=128:out_v_chr_pos=128,format=yuv420p,crop=56:38:0:0:exact=1[shpm0]", chain);
+        Assert.Contains("[shp1b]crop=64:48:200:100:exact=1,scale=4:3:flags=area:in_h_chr_pos=128:in_v_chr_pos=128,format=yuv444p,"
+            + "scale=64:48:flags=neighbor:out_h_chr_pos=128:out_v_chr_pos=128,format=yuv420p,crop=64:48:0:0:exact=1[shpm1]", chain);
+        // 範囲外の画質を保つため、形式の変換は split で分けたモザイク側だけにする。
+        Assert.StartsWith("null[shp0];[shp0]split[shp0a][shp0b];", chain);
+        Assert.Contains("[shp0a][shpm0]overlay=10:20:", chain);
+        Assert.Contains("[shp1a][shpm1]overlay=200:100:", chain);
+    }
+
+    /// <summary>幅・高さが奇数の映像（GIF）では、右端・下端の 1px まで範囲に含める（crop の既定の丸めをさせない）。</summary>
+    [Fact]
+    public void MosaicAtOddFrameEdgeKeepsLastPixel()
+    {
+        var plan = new ShapeFilterPlan([], [new ShapeMosaic(0, 1, 600, 330, 41, 31, 16)]);
+        var chain = FFmpegArguments.ComposeVideoChain(null, plan, 641, 361, null)!;
+        Assert.Contains("crop=41:31:600:330:exact=1,", chain);
+        Assert.Contains("crop=41:31:0:0:exact=1[shpm0]", chain);
     }
 
     [Fact]
