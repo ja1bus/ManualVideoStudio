@@ -658,7 +658,7 @@ public sealed partial class RecorderViewModel : ObservableObject
         try
         {
             await _recorder.StartAsync(new RecordingStartRequest(_ffmpeg.FfmpegPath, _ffmpeg.FfprobePath,
-                new ScreenRecordingOptions(region, Fps, DrawCursor, audio), output, info, LogInput));
+                new ScreenRecordingOptions(region, Fps, DrawCursor, audio), output, info, LogInput, _ffmpeg.MajorVersion));
         }
         catch (RecordingException ex)
         {

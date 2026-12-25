@@ -482,21 +482,26 @@ public static partial class FFmpegArguments
     /// 画面録画の 1 区間（一時停止で区切られた単位）。gdigrab で仮想スクリーン上の範囲（物理 px）を取り込み、
     /// 軽い設定（ultrafast）で H.264 にして Matroska に書く（強制終了されても途中まで読める形式）。
     /// 停止は標準入力への "q"。-nostdin は付けない。FPS は固定（取り込みが遅れたフレームは複製）。
+    /// 入力側の -thread_queue_size は FFmpeg 6 以前だけに付ける。7 以降は入力側では効かず、9.1 はエラーにして録画を始められない（v1.22.1）。
+    /// 版が分からないとき（0）は付けない。
     /// </summary>
-    public static IReadOnlyList<string> ScreenRecordingSegment(ScreenRecordingOptions o, string output)
+    public static IReadOnlyList<string> ScreenRecordingSegment(ScreenRecordingOptions o, string output, int ffmpegMajorVersion = 0)
     {
         var r = o.Region;
+        var inputQueue = ffmpegMajorVersion is > 0 and < 7;
         var args = new List<string>
         {
             "-hide_banner", "-loglevel", "warning", "-y",
-            "-thread_queue_size", "512",
+        };
+        if (inputQueue) args.AddRange(["-thread_queue_size", "512"]);
+        args.AddRange([
             "-f", "gdigrab", "-framerate", I(o.Fps), "-draw_mouse", o.DrawCursor ? "1" : "0",
             "-offset_x", I(r.X), "-offset_y", I(r.Y), "-video_size", $"{I(r.Width)}x{I(r.Height)}",
             "-i", "desktop",
-        };
+        ]);
         if (o.Audio is { } a)
         {
-            args.AddRange(["-thread_queue_size", "1024"]);
+            if (inputQueue) args.AddRange(["-thread_queue_size", "1024"]);
             if (a.Format == "dshow") args.AddRange(["-audio_buffer_size", "50"]);
             if (a.ExtraInputOptions is { } extra) args.AddRange(extra);
             args.AddRange(["-f", a.Format, "-i", a.Input]);

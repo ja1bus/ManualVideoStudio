@@ -197,6 +197,26 @@ public class RecordingArgumentsTests
         Assert.DoesNotContain("-an", args);
     }
 
+    /// <summary>FFmpeg 9.1 は入力側の -thread_queue_size をエラーにするため、効果のある 6 以前だけに付ける（v1.22.1）。</summary>
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(6, true)]
+    [InlineData(7, false)]
+    [InlineData(9, false)]
+    public void InputQueueSizeIsOnlyForFFmpeg6AndEarlier(int major, bool expected)
+    {
+        var mic = AudioInputSpec.DirectShow("マイク", "マイク");
+        var args = FFmpegArguments.ScreenRecordingSegment(new ScreenRecordingOptions(Region, 30, true, mic), "a.mkv", major);
+        Assert.Equal(expected ? 2 : 0, args.Count(a => a == "-thread_queue_size"));
+        var s = string.Join(' ', args);
+        if (expected)
+        {
+            Assert.Contains("-thread_queue_size 512 -f gdigrab", s);
+            Assert.Contains("-i desktop -thread_queue_size 1024", s);
+        }
+        else Assert.Contains("-y -f gdigrab", s);
+    }
+
     [Fact]
     public void ConcatSingleAndMultiple()
     {
@@ -406,6 +426,19 @@ public class RecordingServiceTests : IDisposable
 
     private RecordingStartRequest Request(AudioInputSpec? audio = null) => new("ffmpeg.exe", "ffprobe.exe",
         new ScreenRecordingOptions(new CaptureRegion(0, 0, 1280, 720), 30, true, audio), Path.Combine(_dir, "rec.mp4"), new RecordingInfo());
+
+    [Fact]
+    public async Task FFmpegMajorVersionReachesEverySegment()
+    {
+        var factory = new FakeFactory();
+        var svc = new RecordingService(factory, new FakeRunner(), new FakeMetadata());
+        await svc.StartAsync(Request() with { FfmpegMajorVersion = 6 });
+        await svc.PauseAsync();
+        await svc.ResumeAsync();
+        await svc.StopAsync();
+        Assert.Equal(2, factory.Calls.Count);
+        Assert.All(factory.Calls, c => Assert.Contains("-thread_queue_size", c.Args));
+    }
 
     [Fact]
     public async Task StartPauseResumeStopConcatenatesSegments()

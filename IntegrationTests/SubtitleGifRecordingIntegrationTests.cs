@@ -231,7 +231,8 @@ public sealed class SubtitleGifRecordingIntegrationTests(MediaFixture fx) : ICla
         var svc = CreateRecorder();
         var wall = System.Diagnostics.Stopwatch.StartNew();
         await svc.StartAsync(new RecordingStartRequest(Ffmpeg, Ffprobe,
-            new ScreenRecordingOptions(new CaptureRegion(0, 0, 320, 240), 30, true, null), output, new RecordingInfo()));
+            new ScreenRecordingOptions(new CaptureRegion(0, 0, 320, 240), 30, true, null), output, new RecordingInfo(),
+            FfmpegMajorVersion: fx.Capabilities.MajorVersion));
         await Task.Delay(1500);
         await svc.PauseAsync();
         var pause = System.Diagnostics.Stopwatch.StartNew();
@@ -265,7 +266,8 @@ public sealed class SubtitleGifRecordingIntegrationTests(MediaFixture fx) : ICla
         var audio = new AudioInputSpec("lavfi", "sine=frequency=440:sample_rate=48000", "テスト信号", ["-re"]);
         var svc = CreateRecorder();
         await svc.StartAsync(new RecordingStartRequest(Ffmpeg, Ffprobe,
-            new ScreenRecordingOptions(new CaptureRegion(0, 0, 320, 240), 15, false, audio), output, new RecordingInfo { Microphone = true }));
+            new ScreenRecordingOptions(new CaptureRegion(0, 0, 320, 240), 15, false, audio), output, new RecordingInfo { Microphone = true },
+            FfmpegMajorVersion: fx.Capabilities.MajorVersion));
         await Task.Delay(2000);
         await svc.PauseAsync();
         await svc.ResumeAsync();

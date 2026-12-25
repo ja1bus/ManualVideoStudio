@@ -32,9 +32,12 @@ public interface IRecordingService
     RecordingEventRecorder? Events => null;
 }
 
-/// <summary>録画の開始の依頼。LogInput はクリック位置と入力の時刻を記録するか（v1.21。不要マーカーは常に記録する）。</summary>
+/// <summary>
+/// 録画の開始の依頼。LogInput はクリック位置と入力の時刻を記録するか（v1.21。不要マーカーは常に記録する）。
+/// FfmpegMajorVersion は引数の選び分けに使う（0 は不明）。
+/// </summary>
 public sealed record RecordingStartRequest(string FfmpegPath, string FfprobePath, ScreenRecordingOptions Options, string OutputPath, RecordingInfo Info,
-    bool LogInput = true);
+    bool LogInput = true, int FfmpegMajorVersion = 0);
 
 /// <summary>
 /// 画面録画の実行（UI 非依存）。一時停止は「ffmpeg を止めて区間を閉じる」、再開は「新しい区間を始める」で実現し、
@@ -193,7 +196,7 @@ public sealed class RecordingService(IRecordingProcessFactory factory, IProcessR
     {
         var r = _request!;
         var name = $"seg{_segments.Count + 1:000}.mkv";
-        var process = factory.Create(r.FfmpegPath, FFmpegArguments.ScreenRecordingSegment(r.Options, name), _workDir!);
+        var process = factory.Create(r.FfmpegPath, FFmpegArguments.ScreenRecordingSegment(r.Options, name, r.FfmpegMajorVersion), _workDir!);
         _stopping = false;
         process.Exited += OnProcessExited;
         // gdigrab は ffmpeg の起動直後から取り込みを始めるが、進捗（書き込み開始）の報告はエンコーダーの準備の後になる。
